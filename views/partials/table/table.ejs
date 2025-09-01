@@ -1,0 +1,21 @@
+<div class="card mt-4 mb-4">
+    <div class="card-header">
+        <h4 class="mb-0">List of Projects</h4>
+    </div>
+    <div class="card-body">
+        <% if (!projects || projects.length === 0) { %>
+            <p class="text-muted">No project available.</p>
+        <% } else { %>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <%- include('tableHead') %>
+                    <tbody>
+                    <% projects.forEach((project) => { %>
+                        <%- include('tableRow', { project }) %>
+                    <% }) %>
+                    </tbody>
+                </table>
+            </div>
+        <% } %>
+    </div>
+</div>

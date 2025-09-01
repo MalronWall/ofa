@@ -1,0 +1,222 @@
+<script>
+  // ------------------ Uptime ------------------
+  function formatUptime(ms) {
+    let totalSec = Math.floor(ms / 1000)
+    let months = Math.floor(totalSec / (30 * 24 * 3600)); totalSec %= (30 * 24 * 3600)
+    let days = Math.floor(totalSec / (24 * 3600)); totalSec %= (24 * 3600)
+    let hours = Math.floor(totalSec / 3600); totalSec %= 3600
+    let minutes = Math.floor(totalSec / 60)
+    let seconds = totalSec % 60
+    const parts = []
+    if (months > 0) parts.push(months + 'mo')
+    if (days > 0) parts.push(days + 'd')
+    if (hours > 0) parts.push(hours + 'h')
+    if (minutes > 0) parts.push(minutes + 'min')
+    parts.push(seconds + 's')
+    return parts.join(' ')
+  }
+
+  function updateUptimeCounters() {
+    const counters = document.querySelectorAll('.uptime-counter')
+    counters.forEach((el) => {
+      const startStr = el.getAttribute('data-starttime')
+      if (!startStr) return
+      const startTime = new Date(startStr).getTime()
+      const diff = Date.now() - startTime
+      el.textContent = formatUptime(diff)
+    })
+  }
+  setInterval(updateUptimeCounters, 1000)
+  updateUptimeCounters()
+
+  // ------------------ Copy public key ------------------
+  async function copyPublicKey() {
+    try {
+      const response = await fetch('/publicKey')
+      if (!response.ok) {
+        alert('Error retrieving the public key')
+        return
+      }
+      const text = await response.text()
+      await navigator.clipboard.writeText(text)
+      const btn = document.getElementById('copyBtn')
+      btn.setAttribute('title', 'Key copied!')
+      const tooltip = new mdb.Tooltip(btn)
+      tooltip.show()
+      setTimeout(() => { tooltip.dispose(); btn.setAttribute('title', '') }, 2000)
+    } catch (error) {
+      console.error(error)
+      alert('Error while copying the public key: ' + error.message)
+    }
+  }
+
+  // ------------------ Test SSH ------------------
+  async function testSSH() {
+    const btn = document.getElementById('testBtn')
+    const loaderSpan = document.getElementById('testLoader')
+    btn.disabled = true
+    loaderSpan.innerHTML = `<span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>`
+    loaderSpan.style.display = 'inline-block'
+
+    try {
+      const response = await fetch('/testSSH')
+      let text = 'HTTP Error'
+      if (response.ok) text = await response.text()
+      const success = text.includes('SSH test OK')
+      const tooltipMessage = success
+        ? (text.replace('SSH test OK:', '').trim() || 'Connection OK')
+        : (text.replace('SSH test échoué:', '').trim() || 'Connection failed')
+
+      loaderSpan.innerHTML = success
+        ? `<i class="fas fa-check text-success" style="font-size:1.2em;"></i>`
+        : `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`
+
+      btn.setAttribute('title', tooltipMessage)
+      const t = new mdb.Tooltip(btn)
+      t.show()
+      setTimeout(() => { loaderSpan.style.display = 'none'; loaderSpan.innerHTML = ''; t.dispose(); btn.setAttribute('title', '') }, 5000)
+    } catch (err) {
+      console.error(err)
+      loaderSpan.innerHTML = `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`
+      btn.setAttribute('title', err.message)
+      const t2 = new mdb.Tooltip(btn)
+      t2.show()
+      setTimeout(() => { loaderSpan.style.display = 'none'; loaderSpan.innerHTML = ''; t2.dispose(); btn.setAttribute('title', '') }, 5000)
+    } finally {
+      btn.disabled = false
+    }
+  }
+
+  // ------------------ Clone form ------------------
+  const cloneForm = document.getElementById('cloneForm')
+  const cloneStatus = document.getElementById('cloneStatus')
+
+  if (cloneForm) {
+    cloneForm.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      cloneForm.querySelector('button').disabled = true
+      cloneStatus.innerHTML = `<span class="text-info">Cloning in progress...</span>`
+
+      const repoUrl = document.getElementById('repoUrl').value.trim()
+      let projectName = document.getElementById('projectName').value.trim()
+      const payload = { repoUrl, projectName }
+
+      try {
+        const resp = await fetch('/clone', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+        if (resp.ok) {
+          if (!projectName) projectName = extractRepoName(repoUrl)
+          cloneStatus.innerHTML = `<span class="text-success">The project "${projectName}" was successfully cloned!</span>`
+          setTimeout(() => location.reload(), 2000)
+        } else {
+          const errorText = await resp.text()
+          cloneStatus.innerHTML = `<span class="text-danger">${errorText}</span>`
+        }
+      } catch (err) {
+        console.error(err)
+        cloneStatus.innerHTML = `<span class="text-danger">Communication error: ${err}</span>`
+      }
+      cloneForm.querySelector('button').disabled = false
+    })
+  }
+
+  function extractRepoName(url) {
+    let cleanUrl = url.replace(/\/+$/, '')
+    const parts = cleanUrl.split(/[:/]/)
+    let name = parts[parts.length - 1].replace(/\.git$/, '')
+    return name || '(unknown)'
+  }
+
+  // ------------------ Delete project ------------------
+  async function deleteProject(projectName) {
+    const sure = confirm(`Delete "${projectName}"? Be sure to have a backup!`)
+    if (!sure) return
+    try {
+      const resp = await fetch('/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectName })
+      })
+      if (!resp.ok) {
+        const errMsg = await resp.text()
+        alert('Error while deleting: ' + errMsg)
+        return
+      }
+      location.reload()
+    } catch (err) {
+      console.error(err)
+      alert('Communication error: ' + err)
+    }
+  }
+
+  // ------------------ Table sorting ------------------
+  ;(() => {
+    const table = document.querySelector('table')
+    const tbody = table ? table.querySelector('tbody') : null
+    const ths = table ? table.querySelectorAll('th.sortable') : []
+    if (!table || !tbody || !ths.length) return
+
+    const defaultDir = { name: 1, started: -1, autostart: -1, port: 1 }
+    const originalIndex = new WeakMap()
+    Array.from(tbody.querySelectorAll('tr')).forEach((tr, i) => originalIndex.set(tr, i))
+
+    let current = { key: null, dir: 1 }
+    const parseNum = v => (v === null || v === undefined || v === '' ? null : (Number.isNaN(parseInt(v,10)) ? null : parseInt(v,10)))
+    const getVal = (tr, key) => key === 'name' ? (tr.getAttribute('data-'+key)||'').toLowerCase() : parseNum(tr.getAttribute('data-'+key))
+
+    function sortTable(key, dir) {
+      const rows = Array.from(tbody.querySelectorAll('tr'))
+      rows.sort((a,b)=>{
+        const aName = getVal(a,'name'), bName = getVal(b,'name')
+        if (key === 'name') {
+          const cmp = aName.localeCompare(bName)
+          return (cmp!==0 ? cmp*dir : (originalIndex.get(a)-originalIndex.get(b)))
+        }
+        if (key === 'started' || key === 'autostart') {
+          const av = getVal(a,key) ?? 0, bv = getVal(b,key) ?? 0
+          if (av !== bv) return (av-bv)*dir
+          const nameCmp = aName.localeCompare(bName)
+          return nameCmp!==0 ? nameCmp : (originalIndex.get(a)-originalIndex.get(b))
+        }
+        if (key === 'port') {
+          const avRaw = getVal(a,'port'), bvRaw = getVal(b,'port')
+          const aRank = (avRaw===null || avRaw<=0) ? (dir===1? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY) : avRaw
+          const bRank = (bvRaw===null || bvRaw<=0) ? (dir===1? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY) : bvRaw
+          if (aRank !== bRank) return (aRank-bRank)*dir
+          const nameCmp = aName.localeCompare(bName)
+          return nameCmp!==0 ? nameCmp : (originalIndex.get(a)-originalIndex.get(b))
+        }
+        const nameCmp = aName.localeCompare(bName)
+        return nameCmp!==0 ? nameCmp : (originalIndex.get(a)-originalIndex.get(b))
+      })
+      rows.forEach(r=>tbody.appendChild(r))
+    }
+
+    function clearIndicators(except) { ths.forEach(h=>{ if (h!==except) h.removeAttribute('data-dir') }) }
+    function setIndicator(th, dir) { th.setAttribute('data-dir', dir===1?'asc':'desc') }
+
+    ths.forEach(th=>{
+      th.style.cursor='pointer'
+      th.addEventListener('click', ()=>{
+        const key = th.getAttribute('data-sort-key'); if (!key) return
+        clearIndicators(th)
+        if (current.key === key) current.dir = -current.dir
+        else { current.key = key; current.dir = defaultDir[key] ?? 1 }
+        sortTable(current.key, current.dir)
+        setIndicator(th, current.dir)
+      })
+    })
+
+    const anyStarted = !!Array.from(tbody.querySelectorAll('tr')).find(tr => getVal(tr,'started')===1)
+    if (anyStarted) {
+      current = { key:'started', dir:-1 }; sortTable('started', -1)
+      const th = Array.from(ths).find(h=>h.getAttribute('data-sort-key')==='started'); if (th) setIndicator(th,-1)
+    } else {
+      current = { key:'name', dir:1 }; sortTable('name', 1)
+      const th = Array.from(ths).find(h=>h.getAttribute('data-sort-key')==='name'); if (th) setIndicator(th,1)
+    }
+  })()
+</script>

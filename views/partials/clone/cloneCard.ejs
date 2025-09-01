@@ -1,0 +1,54 @@
+<div class="card">
+    <div class="card-header">
+        <h4 class="mb-0">Clone a new project</h4>
+    </div>
+    <div class="card-body">
+        <p class="mb-4">
+            The private SSH key is generated on first run in
+            <code>/root/.ssh/id_ed25519_ofa</code>.
+        </p>
+
+        <div class="mb-3">
+            <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm me-2"
+                    id="copyBtn"
+                    onclick="copyPublicKey()"
+                    data-mdb-toggle="tooltip"
+                    title=""
+            >
+                Copy the public key
+            </button>
+
+            <div class="d-inline position-relative" style="display:inline-block;">
+                <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm"
+                        id="testBtn"
+                        onclick="testSSH()"
+                        data-mdb-toggle="tooltip"
+                        title=""
+                >
+                    Test SSH connection
+                </button>
+                <span id="testLoader" class="position-absolute top-50 start-105 translate-middle-y" style="display:none;"></span>
+            </div>
+        </div>
+
+        <form id="cloneForm" class="row g-3">
+            <div class="col-md-6">
+                <label for="repoUrl" class="form-label">Repo SSH:</label>
+                <input type="text" class="form-control" name="repoUrl" id="repoUrl" required />
+            </div>
+            <div class="col-md-6">
+                <label for="projectName" class="form-label">Project name:</label>
+                <input type="text" class="form-control" name="projectName" id="projectName" placeholder="(Optional)" />
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary">Clone</button>
+            </div>
+        </form>
+
+        <div id="cloneStatus" class="mt-3" style="font-weight: 500;"></div>
+    </div>
+</div>
