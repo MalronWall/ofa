@@ -1,0 +1,23 @@
+services:
+    ofa:
+        build: .
+        container_name: ${CONTAINER_NAME}
+        command: ${DEV_COMMAND}
+        network_mode: host
+        volumes:
+            - .:/app
+            - ${HOST_SSH_DIR}:/root/.ssh
+            - ${HOST_PROJECTS_DIR}:/app/projects
+        environment:
+            - APP_PORT=${APP_PORT}
+            - PROJECTS_DIR=${PROJECTS_DIR}
+        restart: unless-stopped
+
+    nginx:
+        image: nginx
+        container_name: nginx-ofa
+        depends_on:
+            - ofa
+        network_mode: host
+        volumes:
+            - ./nginx/nginx.unix.conf:/etc/nginx/conf.d/default.conf:ro

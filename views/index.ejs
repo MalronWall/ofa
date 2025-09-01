@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>OFA</title>
+
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+
+    <!-- MDB CSS -->
+    <link
+            href="https://cdnjs.cloudflare.com/ajax/libs/mdb-ui-kit/6.3.0/mdb.min.css"
+            rel="stylesheet"
+    />
+</head>
+<body>
+<%
+function formatUptime(ms) {
+    let totalSec = Math.floor(ms / 1000);
+
+    let months = Math.floor(totalSec / (30 * 24 * 3600));
+    totalSec = totalSec % (30 * 24 * 3600);
+
+    let days = Math.floor(totalSec / (24 * 3600));
+    totalSec = totalSec % (24 * 3600);
+
+    let hours = Math.floor(totalSec / 3600);
+    totalSec = totalSec % 3600;
+
+    let minutes = Math.floor(totalSec / 60);
+    let seconds = totalSec % 60;
+
+    const parts = [];
+    if (months > 0) parts.push(months + 'mo');
+    if (days > 0) parts.push(days + 'd');
+    if (hours > 0) parts.push(hours + 'h');
+    if (minutes > 0) parts.push(minutes + 'min');
+    parts.push(seconds + 's');
+    return parts.join(' ');
+}
+%>
+<style>
+    .logo-desktop {
+        margin-right: 1rem;
+    }
+    @media (max-width: 1199px) {
+        .logo-desktop {
+            display: block;
+            margin: 0 auto 1rem auto;
+        }
+    }
+    th.sortable[data-dir="asc"]::after  { content: " ▲"; font-size: .8em; color: #6c757d; }
+    th.sortable[data-dir="desc"]::after { content: " ▼"; font-size: .8em; color: #6c757d; }
+</style>
+
+<div class="container my-5">
+    <!-- Flex container for image + title on larger screens -->
+    <div class="d-flex flex-wrap justify-content-center align-items-center margin-auto">
+        <img
+                src="/favicon-512x512.png"
+                alt="OFA logo"
+                class="logo-desktop"
+                style="width: 200px;"
+        />
+        <h1 class="mb-0 text-center" style="font-weight: 600;">
+            One For All: projects manager
+        </h1>
+    </div>
+
+    <!-- ==== PROJECTS LIST section ==== -->
+    <div class="card mt-4 mb-4">
+        <div class="card-header">
+            <h4 class="mb-0">List of Projects</h4>
+        </div>
+        <div class="card-body">
+            <% if (projects?.length === 0) { %>
+                <p class="text-muted">No project available.</p>
+            <% } else { %>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                        <tr>
+                            <th scope="col" style="width: 40px;"></th>
+                            <th scope="col" class="sortable" data-sort-key="name">Project Name</th>
+                            <th scope="col" class="sortable" data-sort-key="started">Status</th>
+                            <th scope="col" class="text-center sortable" data-sort-key="autostart">Autostart</th>
+                            <th scope="col" class="text-center sortable" data-sort-key="port">
+                                Actions
+                                <% if (portRangeStart && portRangeEnd) { %>
+                                    <small class="text-muted">(ports <%= portRangeStart %>→<%= portRangeEnd %>)</small>
+                                <% } %>
+                            </th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <% projects.forEach((project) => { %>
+                            <tr
+                                    data-name="<%= project %>"
+                                    data-started="<%= runningProjects[project] ? 1 : 0 %>"
+                                    data-autostart="<%= (autoStartProjects && autoStartProjects[project]?.auto) ? 1 : 0 %>"
+                                    data-port="<%= (runningProjects[project]?.port || (autoStartProjects && autoStartProjects[project]?.port) || 0) %>"
+                            >
+                                <!-- Delete button -->
+                                <td>
+                                    <button
+                                            class="btn btn-sm btn-danger px-2 py-1"
+                                            onclick="deleteProject('<%= project %>')"
+                                            title="Delete this project"
+                                    >
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </td>
+
+                                <!-- Project name -->
+                                <td><strong><%= project %></strong></td>
+
+                                <!-- Status -->
+                                <td>
+                                    <% if (runningProjects[project]) { %>
+                                        <button type="button" class="btn btn-success btn-sm" onclick="window.open('http://localhost:<%= runningProjects[project].port %>', '_blank')">
+                                            Started on port <%= runningProjects[project].port %>
+                                        </button>
+                                        <br />
+                                        <small class="text-muted">
+                                            Running since:
+                                            <% if (runningProjects[project].startTime) { %>
+                                                <%= new Date(runningProjects[project].startTime).toLocaleString('fr-FR') %>
+                                                (<span
+                                                        class="uptime-counter"
+                                                        data-starttime="<%= runningProjects[project].startTime %>"
+                                                >--calc--</span>)
+                                            <% } else { %>
+                                                ?
+                                            <% } %>
+                                        </small>
+                                    <% } else { %>
+                                        <span class="badge bg-secondary">Not started</span>
+                                    <% } %>
+                                </td>
+
+                                <!-- Autostart -->
+                                <td class="align-middle text-center">
+                                    <form action="/toggleAutostart" method="POST">
+                                        <input type="hidden" name="projectName" value="<%= project %>" />
+                                        <!-- MDB form-switch, centered via d-inline-flex justify-content-center -->
+                                        <div class="form-check form-switch d-inline-flex justify-content-center align-items-center mb-0">
+                                            <input
+                                                    class="form-check-input"
+                                                    type="checkbox"
+                                                    role="switch"
+                                                    name="autoStart"
+                                                    value="true"
+                                                    <% if (autoStartProjects && autoStartProjects[project]?.auto) { %>checked<% } %>
+                                                    onchange="this.form.submit()"
+                                            />
+                                            <!-- No explicit label, just a small space -->
+                                            <label class="form-check-label ms-2" style="margin-bottom:0;">&nbsp;</label>
+                                        </div>
+                                    </form>
+                                </td>
+
+                                <!-- Actions (Start/Stop) -->
+                                <td class="text-center">
+                                    <% if (runningProjects[project]) { %>
+                                        <!-- STOP -->
+                                        <form action="/stop" method="POST" class="d-inline-block">
+                                            <input type="hidden" name="projectName" value="<%= project %>" />
+                                            <button type="submit" class="btn btn-warning btn-sm">Stop</button>
+                                        </form>
+                                    <% } else { %>
+                                        <!-- START -->
+                                        <form
+                                                action="/start"
+                                                method="POST"
+                                                class="row gx-1 d-inline-flex align-items-center"
+                                        >
+                                            <div class="col-auto">
+                                                <input type="hidden" name="projectName" value="<%= project %>" />
+                                                <input
+                                                        type="number"
+                                                        name="port"
+                                                        placeholder="Port"
+                                                        required
+                                                        value="<%= autoStartProjects[project]?.port || '' %>"
+                                                        class="form-control form-control-sm"
+                                                        style="width:80px"
+                                                        min="<%= portRangeStart || '' %>"
+                                                        max="<%= portRangeEnd || '' %>"
+                                                />
+                                            </div>
+                                            <div class="col-auto">
+                                                <button type="submit" class="btn btn-success btn-sm">
+                                                    Start
+                                                </button>
+                                            </div>
+                                        </form>
+                                    <% } %>
+                                </td>
+                            </tr>
+                        <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            <% } %>
+        </div>
+    </div>
+
+    <!-- ==== CLONE A NEW PROJECT ==== -->
+    <div class="card">
+        <div class="card-header">
+            <h4 class="mb-0">Clone a new project</h4>
+        </div>
+        <div class="card-body">
+            <p class="mb-4">
+                The private SSH key is generated on first run in
+                <code>/root/.ssh/id_ed25519_ofa</code>.
+            </p>
+
+            <!-- "Copy the public key" and "Test SSH connection" buttons -->
+            <div class="mb-3">
+                <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm me-2"
+                        id="copyBtn"
+                        onclick="copyPublicKey()"
+                        data-mdb-toggle="tooltip"
+                        title=""
+                >
+                    Copy the public key
+                </button>
+
+                <div class="d-inline position-relative" style="display:inline-block;">
+                    <button
+                            type="button"
+                            class="btn btn-outline-secondary btn-sm"
+                            id="testBtn"
+                            onclick="testSSH()"
+                            data-mdb-toggle="tooltip"
+                            title=""
+                    >
+                        Test SSH connection
+                    </button>
+                    <!-- Loader + icon that appears next to it -->
+                    <span
+                            id="testLoader"
+                            class="position-absolute top-50 start-105 translate-middle-y"
+                            style="display:none;"
+                    >
+            <!-- Empty by default -->
+          </span>
+                </div>
+            </div>
+
+            <!-- Clone form -->
+            <form id="cloneForm" class="row g-3">
+                <div class="col-md-6">
+                    <label for="repoUrl" class="form-label">Repo SSH:</label>
+                    <input
+                            type="text"
+                            class="form-control"
+                            name="repoUrl"
+                            id="repoUrl"
+                            required
+                    />
+                </div>
+                <div class="col-md-6">
+                    <label for="projectName" class="form-label">Project name:</label>
+                    <input
+                            type="text"
+                            class="form-control"
+                            name="projectName"
+                            id="projectName"
+                            placeholder="(Optional)"
+                    />
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">Clone</button>
+                </div>
+            </form>
+
+            <!-- Status message (loading, success, etc.) -->
+            <div id="cloneStatus" class="mt-3" style="font-weight: 500;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MDB JS + dependencies (Font Awesome for icons) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/js/all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mdb-ui-kit/6.3.0/mdb.min.js"></script>
+
+<!-- Custom script -->
+<script>
+  // Uptime
+  function formatUptime(ms) {
+    let totalSec = Math.floor(ms / 1000);
+
+    let months = Math.floor(totalSec / (30 * 24 * 3600));
+    totalSec %= (30 * 24 * 3600);
+
+    let days = Math.floor(totalSec / (24 * 3600));
+    totalSec %= (24 * 3600);
+
+    let hours = Math.floor(totalSec / 3600);
+    totalSec %= 3600;
+
+    let minutes = Math.floor(totalSec / 60);
+    let seconds = totalSec % 60;
+
+    const parts = [];
+    if (months > 0) parts.push(months + 'mo');
+    if (days > 0) parts.push(days + 'd');
+    if (hours > 0) parts.push(hours + 'h');
+    if (minutes > 0) parts.push(minutes + 'min');
+    parts.push(seconds + 's');
+    return parts.join(' ');
+  }
+
+  function updateUptimeCounters() {
+    const counters = document.querySelectorAll('.uptime-counter');
+    counters.forEach((el) => {
+      const startStr = el.getAttribute('data-starttime');
+      if (!startStr) return;
+      const startTime = new Date(startStr).getTime();
+      const diff = Date.now() - startTime;
+      el.textContent = formatUptime(diff);
+    });
+  }
+  setInterval(updateUptimeCounters, 1000);
+  updateUptimeCounters();
+
+  // Copy the public key: just a tooltip to confirm
+  async function copyPublicKey() {
+    try {
+      const response = await fetch('/publicKey');
+      if (!response.ok) {
+        alert('Error retrieving the public key');
+        return;
+      }
+      const text = await response.text();
+      await navigator.clipboard.writeText(text);
+
+      const btn = document.getElementById('copyBtn');
+      btn.setAttribute('title', 'Key copied!');
+      const tooltip = new mdb.Tooltip(btn);
+      tooltip.show();
+      setTimeout(() => {
+        tooltip.dispose();
+        btn.setAttribute('title', '');
+      }, 2000);
+
+    } catch (error) {
+      console.error(error);
+      alert('Error while copying the public key: ' + error.message);
+    }
+  }
+
+  // Test SSH connection
+  async function testSSH() {
+    const btn = document.getElementById('testBtn');
+    const loaderSpan = document.getElementById('testLoader');
+    btn.disabled = true;
+
+    loaderSpan.innerHTML = `
+      <span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
+    `;
+    loaderSpan.style.display = 'inline-block';
+
+    try {
+      const response = await fetch('/testSSH');
+      let text = 'HTTP Error';
+      if (response.ok) {
+        text = await response.text();
+      } else {
+        text = 'HTTP Error. Code: ' + response.status;
+      }
+
+      const success = text.includes('SSH test OK');
+      const tooltipMessage = success
+        ? (text.replace('SSH test OK:', '').trim() || 'Connection OK')
+        : (text.replace('SSH test échoué:', '').trim() || 'Connection failed');
+
+      loaderSpan.innerHTML = success
+        ? `<i class="fas fa-check text-success" style="font-size:1.2em;"></i>`
+        : `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`;
+
+      btn.setAttribute('title', tooltipMessage);
+      const t = new mdb.Tooltip(btn);
+      t.show();
+
+      setTimeout(() => {
+        loaderSpan.style.display = 'none';
+        loaderSpan.innerHTML = '';
+        t.dispose();
+        btn.setAttribute('title', '');
+      }, 5000);
+
+    } catch (err) {
+      console.error(err);
+      loaderSpan.innerHTML = `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`;
+      btn.setAttribute('title', err.message);
+      const t2 = new mdb.Tooltip(btn);
+      t2.show();
+      setTimeout(() => {
+        loaderSpan.style.display = 'none';
+        loaderSpan.innerHTML = '';
+        t2.dispose();
+        btn.setAttribute('title', '');
+      }, 5000);
+
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Clone form
+  const cloneForm = document.getElementById('cloneForm');
+  const cloneStatus = document.getElementById('cloneStatus');
+
+  cloneForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    cloneForm.querySelector('button').disabled = true;
+    cloneStatus.innerHTML = `<span class="text-info">Cloning in progress...</span>`;
+
+    const repoUrl = document.getElementById('repoUrl').value.trim();
+    let projectName = document.getElementById('projectName').value.trim();
+
+    const payload = { repoUrl, projectName };
+
+    try {
+      const resp = await fetch('/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (resp.ok) {
+        if (!projectName) {
+          projectName = extractRepoName(repoUrl);
+        }
+        cloneStatus.innerHTML = `<span class="text-success">
+          The project "${projectName}" was successfully cloned!
+        </span>`;
+        setTimeout(() => {
+          location.reload();
+        }, 2000);
+        return;
+      } else {
+        const errorText = await resp.text();
+        cloneStatus.innerHTML = `<span class="text-danger">
+          ${errorText}
+        </span>`;
+      }
+    } catch (err) {
+      console.error(err);
+      cloneStatus.innerHTML = `<span class="text-danger">
+        Communication error: ${err}
+      </span>`;
+    }
+    cloneForm.querySelector('button').disabled = false;
+  });
+
+  function extractRepoName(url) {
+    let cleanUrl = url.replace(/\/+$/, '');
+    const parts = cleanUrl.split(/[:/]/);
+    let name = parts[parts.length - 1].replace(/\.git$/, '');
+    return name || '(unknown)';
+  }
+
+  // Delete a project
+  async function deleteProject(projectName) {
+    const sure = confirm(`Delete "${projectName}"? Be sure to have a backup!`);
+    if (!sure) return;
+
+    try {
+      const resp = await fetch('/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectName })
+      });
+      if (!resp.ok) {
+        const errMsg = await resp.text();
+        alert('Error while deleting: ' + errMsg);
+        return;
+      }
+      location.reload();
+    } catch (err) {
+      console.error(err);
+      alert('Communication error: ' + err);
+    }
+  }
+
+  // ---- Table sorting (drop-in) ----
+  // This script assumes rows have data-* attributes:
+  // data-name, data-started (1|0), data-autostart (1|0), data-port (int or 0/empty)
+
+  ;(() => {
+    const table = document.querySelector('table')
+    const tbody = table ? table.querySelector('tbody') : null
+    const ths = table ? table.querySelectorAll('th.sortable') : []
+
+    if (!table || !tbody || !ths.length) return
+
+    // Default direction on first click per column
+    const defaultDir = {
+      name:  1,    // asc
+      started: -1, // started first
+      autostart: -1, // autostart on first
+      port:  1     // asc
+    }
+
+    // Keep original index for stable sort
+    const originalIndex = new WeakMap()
+    Array.from(tbody.querySelectorAll('tr')).forEach((tr, i) => {
+      originalIndex.set(tr, i)
+    })
+
+    let current = { key: null, dir: 1 }
+
+    function parseNum(v) {
+      if (v === null || v === undefined || v === '') return null
+      const n = parseInt(v, 10)
+      return Number.isNaN(n) ? null : n
+    }
+
+    function getVal(tr, key) {
+      const raw = tr.getAttribute('data-' + key)
+      if (key === 'name') return (raw || '').toLowerCase()
+      return parseNum(raw)
+    }
+
+    // Core sorter with secondary key = name asc when relevant
+    function sortTable(key, dir) {
+      const rows = Array.from(tbody.querySelectorAll('tr'))
+
+      rows.sort((a, b) => {
+        const aName = getVal(a, 'name')
+        const bName = getVal(b, 'name')
+
+        if (key === 'name') {
+          const cmp = aName.localeCompare(bName)
+          if (cmp !== 0) return cmp * dir
+          // stable fallback
+          return originalIndex.get(a) - originalIndex.get(b)
+        }
+
+        if (key === 'started' || key === 'autostart') {
+          const av = getVal(a, key) ?? 0
+          const bv = getVal(b, key) ?? 0
+          if (av !== bv) return (av - bv) * dir
+          // secondary: name asc
+          const nameCmp = aName.localeCompare(bName)
+          if (nameCmp !== 0) return nameCmp
+          return originalIndex.get(a) - originalIndex.get(b)
+        }
+
+        if (key === 'port') {
+          // Move rows WITHOUT a port to the end (both asc & desc)
+          const avRaw = getVal(a, 'port')
+          const bvRaw = getVal(b, 'port')
+
+          const aRank = (avRaw === null || avRaw <= 0)
+            ? (dir === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY)
+            : avRaw
+          const bRank = (bvRaw === null || bvRaw <= 0)
+            ? (dir === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY)
+            : bvRaw
+
+          if (aRank !== bRank) return (aRank - bRank) * dir
+          // secondary: name asc
+          const nameCmp = aName.localeCompare(bName)
+          if (nameCmp !== 0) return nameCmp
+          return originalIndex.get(a) - originalIndex.get(b)
+        }
+
+        // Fallback: name asc
+        const nameCmp = aName.localeCompare(bName)
+        if (nameCmp !== 0) return nameCmp
+        return originalIndex.get(a) - originalIndex.get(b)
+      })
+
+      // Re-append in new order
+      rows.forEach(r => tbody.appendChild(r))
+    }
+
+    // Visual indicator helpers
+    function clearIndicators(exceptTh) {
+      ths.forEach(th => {
+        if (th !== exceptTh) th.removeAttribute('data-dir')
+      })
+    }
+    function setIndicator(th, dir) {
+      th.setAttribute('data-dir', dir === 1 ? 'asc' : 'desc')
+    }
+
+    // Click handlers
+    ths.forEach(th => {
+      th.style.cursor = 'pointer'
+      th.addEventListener('click', () => {
+        const key = th.getAttribute('data-sort-key')
+        if (!key) return
+
+        clearIndicators(th)
+
+        if (current.key === key) {
+          current.dir = -current.dir
+        } else {
+          current.key = key
+          current.dir = defaultDir[key] ?? 1
+        }
+
+        sortTable(current.key, current.dir)
+        setIndicator(th, current.dir)
+      })
+    })
+
+    // Initial sort on load:
+    // If any started rows, sort by started desc (started first) then by name asc.
+    // Else default to name asc.
+    const anyStarted = !!Array.from(tbody.querySelectorAll('tr'))
+      .find(tr => getVal(tr, 'started') === 1)
+
+    if (anyStarted) {
+      current = { key: 'started', dir: -1 }
+      sortTable('started', -1)
+      // set header indicator
+      const th = Array.from(ths).find(h => h.getAttribute('data-sort-key') === 'started')
+      if (th) setIndicator(th, -1)
+    } else {
+      current = { key: 'name', dir: 1 }
+      sortTable('name', 1)
+      const th = Array.from(ths).find(h => h.getAttribute('data-sort-key') === 'name')
+      if (th) setIndicator(th, 1)
+    }
+  })()
+</script>
+</body>
+</html>

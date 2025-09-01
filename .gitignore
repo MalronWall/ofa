@@ -1,0 +1,40 @@
+# --- Node ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Logs / temps de run ---
+*.log
+logs/
+*.pid
+
+# --- Env / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Données locales/persistantes ---
+data/
+projects/
+!projects/.gitkeep
+autostart.json
+
+# --- Config docker/nginx ---
+# ignorer les fichiers générés/override potentiels
+nginx/*.conf.local
+nginx/*.override.conf
+
+# --- Éditeurs / OS ---
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# --- Clés / certifs ---
+**/*.pem
+**/*.key
+**/*_rsa
+**/*_ed25519
