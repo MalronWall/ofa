@@ -21,11 +21,6 @@ projects/
 !projects/.gitkeep
 autostart.json
 
-# --- Config docker/nginx ---
-# ignorer les fichiers générés/override potentiels
-nginx/*.conf.local
-nginx/*.override.conf
-
 # --- Éditeurs / OS ---
 .vscode/
 .idea/
