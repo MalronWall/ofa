@@ -1,9 +1,10 @@
 {
   "name": "one-for-all",
   "version": "1.0.0",
+  "main": "src/index.js",
   "scripts": {
-    "dev": "nodemon --legacy-watch --watch . --ext js,ejs --ignore node_modules server.js",
-    "start": "node server.js"
+    "dev": "nodemon --legacy-watch --watch . --ext js,ejs --ignore node_modules src/index.js",
+    "start": "node src/index.js"
   },
   "dependencies": {
     "body-parser": "^1.20.2",
