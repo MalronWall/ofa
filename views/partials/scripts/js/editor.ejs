@@ -1,6 +1,8 @@
 <script>
   (function () {
     const FEM = { project: null, path: '', file: null, modal: null, readOnly: false, preview: null };
+    let FEM_LAYOUT_BOUND = false;
+    let FEM_RO = null;
 
     // -------- helpers UI
     function getModal() {
@@ -33,6 +35,64 @@
       if (ext === 'pdf') return 'pdf';
       return null;
     }
+    function vOuter(el) {
+      if (!el) return 0;
+      const cs = getComputedStyle(el);
+      return el.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
+    }
+    // Calculates and applies the exact height of the preview block so that it takes up the maximum without scrolling
+    function setPreviewHeights() {
+      const modal   = document.getElementById('fileEditorModal');
+      const body    = modal?.querySelector('.modal-body');
+      const editor  = document.getElementById('fem-editor');
+      const preview = document.getElementById('fem-preview');
+      if (!modal || !body || !editor || !preview || preview.classList.contains('d-none')) return;
+
+      // Elements ABOVE the preview in the editor
+      const fileGroup   = editor.querySelector('.input-group');
+      const pathWrapper = editor.querySelector('#fem-filepath')?.parentElement;
+      const taken = vOuter(fileGroup) + vOuter(pathWrapper);
+
+      // Height usable in .modal-body (already excluding header/footer)
+      const usable = Math.max(120, body.clientHeight - taken);
+
+      // Set the height of the #fem-preview container (the internal container will take the rest via flex)
+      preview.style.height = usable + 'px';
+    }
+    function enablePreviewLayout(enable) {
+      const modal = document.getElementById('fileEditorModal');
+      const body  = modal?.querySelector('.modal-body');
+      if (!modal || !body) return;
+
+      if (enable) {
+        body.classList.add('fem-no-scroll');
+
+        // Resize window
+        if (!FEM_LAYOUT_BOUND) {
+          window.addEventListener('resize', setPreviewHeights);
+          FEM_LAYOUT_BOUND = true;
+        }
+        // Observe the actual height of .modal-body (installed when Bootstrap/MDB finishes its layout)
+        if (!FEM_RO && 'ResizeObserver' in window) {
+          FEM_RO = new ResizeObserver(() => setPreviewHeights());
+          FEM_RO.observe(body);
+        }
+
+        // Allow layout to settle: 2 frames + setTimeout
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setPreviewHeights();
+            setTimeout(setPreviewHeights, 0);
+          });
+        });
+      } else {
+        body.classList.remove('fem-no-scroll');
+        if (FEM_RO) { try { FEM_RO.disconnect(); } catch(_){} FEM_RO = null; }
+        const preview = document.getElementById('fem-preview');
+        if (preview) preview.style.height = '';
+      }
+    }
+
     function showPreview(url, kind) {
       const wrap = document.getElementById('fem-preview');
       const container = document.getElementById('fem-preview-container');
@@ -41,26 +101,36 @@
 
       openBtn.href = url;
       container.innerHTML = '';
+
       if (kind === 'image') {
+        // Image: no upscaling, adjust via CSS; container will take up all available space
         const img = document.createElement('img');
         img.src = url;
-        img.className = 'img-fluid';
         img.alt = 'preview';
+        img.onload = () => setPreviewHeights();  // recalculation once the natural size is known
         container.appendChild(img);
       } else if (kind === 'pdf') {
+        // PDF: iframe 100% of the container, and the container is locked to prevent scrolling
         const iframe = document.createElement('iframe');
         iframe.src = url;
-        iframe.width = '100%';
-        iframe.style.height = '60vh';
-        iframe.style.border = '0';
+        iframe.addEventListener('load', () => setPreviewHeights());
         container.appendChild(iframe);
       }
+
       wrap.classList.remove('d-none');
       ta.classList.add('d-none');
+
+      enablePreviewLayout(true); // no scroll modal-body + adjusts height
+
+      // Recalculates once the DOM has really switched to "editor".
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setPreviewHeights());
+      });
     }
     function hidePreviewShowTextarea() {
       document.getElementById('fem-preview').classList.add('d-none');
       document.getElementById('fem-textarea').classList.remove('d-none');
+      enablePreviewLayout(false); // Restores normal modal behavior
     }
     function applyReadOnlyUI() {
       const banner     = document.getElementById('fem-ro-banner');
@@ -231,7 +301,7 @@
     window.openProjectEditor = function (projectName, readOnly) {
       FEM.project = projectName; FEM.readOnly = !! readOnly; FEM.path = ''; FEM.file = null;
       const t = document.getElementById('fem-title'); if (t) t.textContent = projectName;
-      showBrowser(); /*applyReadOnlyUI();*/ getModal()?.show(); femLoadDir('');
+      showBrowser(); getModal()?.show(); femLoadDir('');
     };
 
     window.femClose = function () { getModal()?.hide(); };
@@ -265,6 +335,12 @@
         }
 
         showEditor();
+
+        if (FEM.preview) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => setPreviewHeights());
+          });
+        }
       } catch (e) {
         alert(e.message);
       }
