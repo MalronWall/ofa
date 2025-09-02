@@ -15,12 +15,17 @@ router.get('/', (req, res) => {
   const runningProjects = getRunning();
   const autoStartProjects = getAll();
 
+  const fwdHost = req.headers['x-forwarded-host'];
+  const rawHost = (fwdHost ? fwdHost.split(',')[0] : (req.get('host') || req.hostname));
+  const clientHost = (rawHost || '').split(':')[0];
+
   res.render('index', {
     projects,
     runningProjects,
     autoStartProjects,
     portRangeStart: PORT_RANGE_START,
     portRangeEnd: PORT_RANGE_END,
+    clientHost,
   });
 });
 

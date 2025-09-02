@@ -1,0 +1,45 @@
+<script>
+(function () {
+  function extractRepoName(url) {
+    let clean = url.replace(/\/+$/, '');
+    const parts = clean.split(/[:/]/);
+    return (parts[parts.length - 1] || '').replace(/\.git$/, '') || '(unknown)';
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('cloneForm');
+    const status = document.getElementById('cloneStatus');
+    if (!form) return;
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      form.querySelector('button').disabled = true;
+      if (status) status.innerHTML = `<span class="text-info">Cloning in progress...</span>`;
+
+      const repoUrl = document.getElementById('repoUrl').value.trim();
+      let projectName = document.getElementById('projectName').value.trim();
+
+      try {
+        const resp = await fetch('/clone', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repoUrl, projectName })
+        });
+        if (resp.ok) {
+          if (!projectName) projectName = extractRepoName(repoUrl);
+          if (status) status.innerHTML = `<span class="text-success">The project "${projectName}" was successfully cloned!</span>`;
+          setTimeout(() => location.reload(), 1500);
+        } else {
+          const t = await resp.text();
+          if (status) status.innerHTML = `<span class="text-danger">${t}</span>`;
+        }
+      } catch (e) {
+        console.error(e);
+        if (status) status.innerHTML = `<span class="text-danger">Communication error: ${e}</span>`;
+      } finally {
+        form.querySelector('button').disabled = false;
+      }
+    });
+  });
+})();
+</script>

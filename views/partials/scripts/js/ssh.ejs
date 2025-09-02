@@ -1,0 +1,67 @@
+<script>
+  (function () {
+    function showTooltip(el, text, ms) {
+      if (!el) return
+      el.setAttribute('title', text)
+      let t
+      try {
+        if (window.mdb && mdb.Tooltip) {
+          t = new mdb.Tooltip(el)
+          t.show()
+        } else if (window.bootstrap && bootstrap.Tooltip) {
+          t = new bootstrap.Tooltip(el)
+          t.show()
+        }
+      } catch (_) {
+      }
+      setTimeout(() => {
+        try {
+          t && t.dispose()
+        } catch (_) {
+        }
+        el.setAttribute('title', '')
+      }, ms || 2000)
+    }
+
+    window.copyPublicKey = async function () {
+      try {
+        const r = await fetch('/publicKey')
+        if (!r.ok) return alert('Error retrieving the public key')
+        const text = await r.text()
+        await navigator.clipboard.writeText(text)
+        showTooltip(document.getElementById('copyBtn'), 'Key copied!', 2000)
+      } catch (e) {
+        console.error(e)
+        alert('Error while copying the public key: ' + e.message)
+      }
+    }
+
+    window.testSSH = async function () {
+      const btn = document.getElementById('testBtn')
+      const loader = document.getElementById('testLoader')
+      if (!btn || !loader) return
+      btn.disabled = true
+      loader.innerHTML = `<span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>`
+      loader.style.display = 'inline-block'
+      try {
+        const resp = await fetch('/testSSH')
+        let text = resp.ok ? await resp.text() : 'HTTP Error'
+        const success = text.includes('SSH test OK')
+        loader.innerHTML = success
+          ? `<i class="fas fa-check text-success" style="font-size:1.2em;"></i>`
+          : `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`
+        showTooltip(btn, success ? 'Connection OK' : 'Connection failed', 5000)
+      } catch (e) {
+        console.error(e)
+        loader.innerHTML = `<i class="fas fa-times text-danger" style="font-size:1.2em;"></i>`
+        showTooltip(btn, e.message, 5000)
+      } finally {
+        setTimeout(() => {
+          loader.style.display = 'none'
+          loader.innerHTML = ''
+          btn.disabled = false
+        }, 600)
+      }
+    }
+  })()
+</script>

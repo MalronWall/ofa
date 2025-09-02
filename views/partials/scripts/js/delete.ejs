@@ -1,0 +1,21 @@
+<script>
+  (function () {
+    window.deleteProject = async function (projectName) {
+      if (!confirm(`Delete "${projectName}"? Be sure to have a backup!`)) return;
+      try {
+        const r = await fetch('/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectName })
+        });
+        if (!r.ok) {
+          const t = await r.text();
+          return alert('Error while deleting: ' + t);
+        }
+        location.reload();
+      } catch (e) {
+        console.error(e); alert('Communication error: ' + e);
+      }
+    };
+  })();
+</script>

@@ -1,0 +1,338 @@
+<script>
+  (function () {
+    const FEM = { project: null, path: '', file: null, modal: null, readOnly: false, preview: null };
+
+    // -------- helpers UI
+    function getModal() {
+      if (FEM.modal) return FEM.modal;
+      const el = document.getElementById('fileEditorModal');
+      if (!el) return null;
+      try {
+        if (window.mdb?.Modal) FEM.modal = new mdb.Modal(el);
+        else if (window.bootstrap?.Modal) FEM.modal = new bootstrap.Modal(el);
+      } catch (_) {}
+      return FEM.modal;
+    }
+    function showBrowser() {
+      document.getElementById('fem-browser').classList.remove('d-none');
+      document.getElementById('fem-browser-actions').classList.remove('d-none');
+      document.getElementById('fem-editor').classList.add('d-none');
+      document.getElementById('fem-editor-actions').classList.add('d-none');
+      applyReadOnlyUI();
+    }
+    function showEditor() {
+      document.getElementById('fem-browser').classList.add('d-none');
+      document.getElementById('fem-browser-actions').classList.add('d-none');
+      document.getElementById('fem-editor').classList.remove('d-none');
+      document.getElementById('fem-editor-actions').classList.remove('d-none');
+      applyReadOnlyUI();
+    }
+    function isPreviewable(relPath) {
+      const ext = (relPath.split('.').pop() || '').toLowerCase();
+      if (['png','jpg','jpeg','gif','webp','svg'].includes(ext)) return 'image';
+      if (ext === 'pdf') return 'pdf';
+      return null;
+    }
+    function showPreview(url, kind) {
+      const wrap = document.getElementById('fem-preview');
+      const container = document.getElementById('fem-preview-container');
+      const openBtn = document.getElementById('fem-preview-open');
+      const ta = document.getElementById('fem-textarea');
+
+      openBtn.href = url;
+      container.innerHTML = '';
+      if (kind === 'image') {
+        const img = document.createElement('img');
+        img.src = url;
+        img.className = 'img-fluid';
+        img.alt = 'preview';
+        container.appendChild(img);
+      } else if (kind === 'pdf') {
+        const iframe = document.createElement('iframe');
+        iframe.src = url;
+        iframe.width = '100%';
+        iframe.style.height = '60vh';
+        iframe.style.border = '0';
+        container.appendChild(iframe);
+      }
+      wrap.classList.remove('d-none');
+      ta.classList.add('d-none');
+    }
+    function hidePreviewShowTextarea() {
+      document.getElementById('fem-preview').classList.add('d-none');
+      document.getElementById('fem-textarea').classList.remove('d-none');
+    }
+    function applyReadOnlyUI() {
+      const banner     = document.getElementById('fem-ro-banner');
+      const btnNewFile = document.getElementById('fem-btn-newfile');
+      const btnNewFold = document.getElementById('fem-btn-newfolder');
+      const saveBtn    = document.getElementById('fem-save-btn');
+      const cancelBtn  = document.getElementById('fem-cancel-btn');
+
+      if (FEM.readOnly) {
+        banner?.classList.remove('d-none');
+        btnNewFile?.classList.add('d-none');
+        btnNewFold?.classList.add('d-none');
+        if (saveBtn)   saveBtn.style.display = 'none';
+        if (cancelBtn) { cancelBtn.textContent = 'Back'; cancelBtn.className = 'btn btn-outline-dark'; }
+      } else {
+        banner?.classList.add('d-none');
+        btnNewFile?.classList.remove('d-none');
+        btnNewFold?.classList.remove('d-none');
+        if (saveBtn)   saveBtn.style.display = '';
+        if (cancelBtn) { cancelBtn.textContent = 'Cancel'; cancelBtn.className = 'btn btn-secondary'; }
+      }
+    }
+    function posixJoin(a, b) { return a ? (a.replace(/\/+$/,'') + '/' + b.replace(/^\/+/,'')) : b; }
+    function parentDir(rel) { return rel.split('/').slice(0, -1).join('/'); }
+    function baseName(rel) { return rel.split('/').pop() || ''; }
+
+    // -------- backend API
+    async function apiList(dir) {
+      const r = await fetch(`/fs/list?projectName=${encodeURIComponent(FEM.project)}&dir=${encodeURIComponent(dir || '')}`);
+      const j = await r.json(); if (j.error) throw new Error(j.error); return j;
+    }
+    async function apiRead(file) {
+      const r = await fetch(`/fs/file?projectName=${encodeURIComponent(FEM.project)}&file=${encodeURIComponent(file)}`);
+      const j = await r.json(); if (j.error) throw new Error(j.error); return j;
+    }
+    async function apiSave(file, content) {
+      const r = await fetch(`/fs/save`, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ projectName: FEM.project, file, content }) });
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Save failed'); return j;
+    }
+    async function apiNewFile(dir, name) {
+      const r = await fetch(`/fs/newFile`, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ projectName: FEM.project, dir, name }) });
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Create failed'); return j;
+    }
+    async function apiNewFolder(dir, name) {
+      const r = await fetch(`/fs/newFolder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectName: FEM.project, dir, name })
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Create folder failed');
+      return j;
+    }
+    async function apiRename(from, to) {
+      const r = await fetch(`/fs/rename`, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ projectName: FEM.project, from, to }) });
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Rename failed'); return j;
+    }
+    async function apiDuplicate(file) {
+      const r = await fetch(`/fs/duplicate`, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ projectName: FEM.project, file }) });
+      const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Duplicate failed'); return j;
+    }
+    async function apiDelete(file) {
+      const r = await fetch(`/fs/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectName: FEM.project, file })
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Delete failed');
+      return j;
+    }
+
+    // -------- render listing
+    function breadcrumbHtml(bc) {
+      return bc.map((b, i) => {
+        const active = i === bc.length - 1;
+        if (active) return `<li class="breadcrumb-item active">${b.label}</li>`;
+        const rel = (b.rel || '').replace(/'/g,"\\'");
+        return `<li class="breadcrumb-item"><a href="#" onclick="femLoadDir('${rel}');return false;">${b.label}</a></li>`;
+      }).join('');
+    }
+    function renderList(entries, breadcrumb) {
+      document.getElementById('fem-breadcrumb').innerHTML = breadcrumbHtml(breadcrumb);
+
+      const list = document.getElementById('fem-list');
+      list.innerHTML = '';
+
+      if (FEM.path) {
+        const upRel = breadcrumb.length > 1 ? breadcrumb[breadcrumb.length - 2].rel : '';
+        const up = document.createElement('a');
+        up.href = '#';
+        up.className = 'list-group-item list-group-item-action';
+        up.innerHTML = `<i class="fas fa-level-up-alt me-2"></i>..`;
+        up.onclick = (e) => { e.preventDefault(); femLoadDir(upRel); };
+        list.appendChild(up);
+      }
+
+      entries.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'list-group-item d-flex align-items-center justify-content-between';
+
+        const left = document.createElement('a');
+        left.href = '#';
+        left.className = 'text-decoration-none flex-grow-1 me-2';
+        left.innerHTML = `<i class="fas ${item.type==='dir'?'fa-folder':'fa-file'} me-2"></i>${item.name}`;
+
+        const right = document.createElement('div');
+        right.className = 'fem-actions d-flex align-items-center gap-2';
+
+        if (item.type === 'dir') {
+          const chev = document.createElement('i');
+          chev.className = 'fas fa-chevron-right small text-muted';
+          right.appendChild(chev);
+
+          left.onclick = (e) => { e.preventDefault(); femLoadDir(posixJoin(FEM.path, item.name)); };
+        } else {
+          if (!FEM.readOnly) {
+            // bouton DUPLICATE
+            const dupBtn = document.createElement('button');
+            dupBtn.type = 'button';
+            dupBtn.className = 'btn btn-info btn-sm';
+            dupBtn.innerHTML = `<i class="fas fa-copy"></i>`;
+            dupBtn.title = 'Duplicate';
+            dupBtn.onclick = async (e) => {
+              e.preventDefault();
+              try {
+                await apiDuplicate(posixJoin(FEM.path, item.name));
+                await femLoadDir(FEM.path);
+              } catch (err) {
+                alert(err.message);
+              }
+            };
+            right.appendChild(dupBtn);
+            // bouton DELETE
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-danger btn-sm';
+            delBtn.innerHTML = `<i class="fas fa-trash"></i>`;
+            delBtn.title = 'Delete';
+            delBtn.onclick = async (e) => {
+              e.preventDefault();
+              const target = posixJoin(FEM.path, item.name);
+              if (!confirm(`Delete "${target}" ?`)) return;
+              try {
+                await apiDelete(target);
+                await femLoadDir(FEM.path);
+              } catch (err) {
+                alert(err.message);
+              }
+            };
+            right.appendChild(delBtn);
+          }
+
+          left.onclick = (e) => { e.preventDefault(); femOpenFile(posixJoin(FEM.path, item.name)); };
+        }
+
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+    }
+
+    // -------- public API (appelée par les boutons EJS)
+    window.openProjectEditor = function (projectName, readOnly) {
+      FEM.project = projectName; FEM.readOnly = !! readOnly; FEM.path = ''; FEM.file = null;
+      const t = document.getElementById('fem-title'); if (t) t.textContent = projectName;
+      showBrowser(); /*applyReadOnlyUI();*/ getModal()?.show(); femLoadDir('');
+    };
+
+    window.femClose = function () { getModal()?.hide(); };
+
+    window.femLoadDir = async function (relPath) {
+      FEM.path = relPath || ''; FEM.file = null;
+      try {
+        const data = await apiList(FEM.path);
+        renderList(data.entries, data.breadcrumb);
+        showBrowser();
+      } catch (e) { alert(e.message); }
+    };
+
+    window.femOpenFile = async function (relFile) {
+      FEM.file = relFile;
+      try {
+        FEM.preview = isPreviewable(FEM.file);
+
+        document.getElementById('fem-filepath').textContent = FEM.file;
+        document.getElementById('fem-filename').value = baseName(FEM.file);
+
+        if (FEM.preview) {
+          // PREVIEW mode: doesn't display textarea, shows file
+          const url = `/fs/raw?projectName=${encodeURIComponent(FEM.project)}&file=${encodeURIComponent(FEM.file)}`;
+          showPreview(url, FEM.preview);
+        } else {
+          // TEXT mode: loads content and displays textarea
+          const { content } = await apiRead(FEM.file);
+          hidePreviewShowTextarea();
+          document.getElementById('fem-textarea').value = content;
+        }
+
+        showEditor();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+
+    window.femBackToBrowser = function () { FEM.file = null; FEM.preview = null; femLoadDir(FEM.path); };
+
+    // New file
+    window.femNewFile = async function () {
+      if (FEM.readOnly) return alert('Read Only mode');
+      const name = prompt('New file name (e.g. README.md):');
+      if (!name) return;
+      if (/[\\/]/.test(name)) return alert('Invalid filename');
+      try {
+        await apiNewFile(FEM.path, name);
+        await femLoadDir(FEM.path);
+      } catch (e) { alert(e.message); }
+    };
+
+    // New folder
+    window.femNewFolder = async function () {
+      if (FEM.readOnly) return alert('Read Only mode');
+      let name = prompt('New folder name:');
+      if (name === null) return;
+      name = (name || '').trim();
+      if (!name) return alert('Folder name is required');
+      if (/[\\/]/.test(name)) return alert('Invalid folder name');
+
+      try {
+        await apiNewFolder(FEM.path, name);
+        await femLoadDir(FEM.path);
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+
+    // Save (with optional rename)
+    window.femSave = async function () {
+      if (FEM.readOnly) return alert('Read Only mode: cannot save while service is started.');
+      try {
+        const newBase = (document.getElementById('fem-filename').value || '').trim();
+        if (!newBase) return alert('Filename is required');
+        if (/[\\/]/.test(newBase)) return alert('Invalid filename');
+
+        const currentBase = baseName(FEM.file);
+        const dir = parentDir(FEM.file);
+        const newRel = posixJoin(dir, newBase);
+
+        // If filename changed -> rename first
+        if (newBase !== currentBase) {
+          await apiRename(FEM.file, newRel);
+          FEM.file = newRel;
+          document.getElementById('fem-filepath').textContent = FEM.file;
+        }
+
+        if (!FEM.preview) {
+          // Text file -> save content
+          const content = document.getElementById('fem-textarea').value;
+          await apiSave(FEM.file, content);
+          alert('Saved ✅');
+        } else {
+          // Preview (image/pdf) -> rename only
+          alert('Renamed ✅');
+        }
+
+        await femLoadDir(FEM.path);
+      } catch (e) { alert(e.message || 'Save failed'); }
+    };
+  })();
+</script>

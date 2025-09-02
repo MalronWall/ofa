@@ -1,0 +1,97 @@
+<script>
+  (function () {
+    function parseNum(v) {
+      if (v === null || v === undefined || v === '') return null
+      const n = parseInt(v, 10)
+      return Number.isNaN(n) ? null : n
+    }
+
+    function getVal(tr, key) {
+      return key === 'name'
+        ? (tr.getAttribute('data-name') || '').toLowerCase()
+        : parseNum(tr.getAttribute('data-' + key))
+    }
+
+    function initSort() {
+      const table = document.querySelector('table')
+      const tbody = table ? table.querySelector('tbody') : null
+      const ths = table ? table.querySelectorAll('th.sortable') : []
+      if (!table || !tbody || !ths.length) return
+
+      const defaultDir = {name: 1, started: -1, autostart: -1, port: 1}
+      const originalIndex = new WeakMap()
+      Array.from(tbody.querySelectorAll('tr')).forEach((tr, i) => originalIndex.set(tr, i))
+
+      let current = {key: null, dir: 1}
+
+      function sortTable(key, dir) {
+        const rows = Array.from(tbody.querySelectorAll('tr'))
+        rows.sort((a, b) => {
+          const aName = getVal(a, 'name'), bName = getVal(b, 'name')
+          if (key === 'name') {
+            const cmp = aName.localeCompare(bName)
+            return (cmp !== 0 ? cmp * dir : (originalIndex.get(a) - originalIndex.get(b)))
+          }
+          if (key === 'started' || key === 'autostart') {
+            const av = getVal(a, key) ?? 0, bv = getVal(b, key) ?? 0
+            if (av !== bv) return (av - bv) * dir
+            const nameCmp = aName.localeCompare(bName)
+            return nameCmp !== 0 ? nameCmp : (originalIndex.get(a) - originalIndex.get(b))
+          }
+          if (key === 'port') {
+            const avRaw = getVal(a, 'port'), bvRaw = getVal(b, 'port')
+            const aRank = (avRaw === null || avRaw <= 0) ? (dir === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY) : avRaw
+            const bRank = (bvRaw === null || bvRaw <= 0) ? (dir === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY) : bvRaw
+            if (aRank !== bRank) return (aRank - bRank) * dir
+            const nameCmp = aName.localeCompare(bName)
+            return nameCmp !== 0 ? nameCmp : (originalIndex.get(a) - originalIndex.get(b))
+          }
+          const nameCmp = aName.localeCompare(bName)
+          return nameCmp !== 0 ? nameCmp : (originalIndex.get(a) - originalIndex.get(b))
+        })
+        rows.forEach(r => tbody.appendChild(r))
+      }
+
+      function clearIndicators(except) {
+        ths.forEach(h => {
+          if (h !== except) h.removeAttribute('data-dir')
+        })
+      }
+
+      function setIndicator(th, dir) {
+        th.setAttribute('data-dir', dir === 1 ? 'asc' : 'desc')
+      }
+
+      ths.forEach(th => {
+        th.style.cursor = 'pointer'
+        th.addEventListener('click', () => {
+          const key = th.getAttribute('data-sort-key')
+          if (!key) return
+          clearIndicators(th)
+          if (current.key === key) current.dir = -current.dir
+          else {
+            current.key = key
+            current.dir = defaultDir[key] ?? 1
+          }
+          sortTable(current.key, current.dir)
+          setIndicator(th, current.dir)
+        })
+      })
+
+      const anyStarted = !!Array.from(tbody.querySelectorAll('tr')).find(tr => getVal(tr, 'started') === 1)
+      if (anyStarted) {
+        current = {key: 'started', dir: -1}
+        sortTable('started', -1)
+        const th = Array.from(ths).find(h => h.getAttribute('data-sort-key') === 'started')
+        if (th) setIndicator(th, -1)
+      } else {
+        current = {key: 'name', dir: 1}
+        sortTable('name', 1)
+        const th = Array.from(ths).find(h => h.getAttribute('data-sort-key') === 'name')
+        if (th) setIndicator(th, 1)
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', initSort)
+  })()
+</script>

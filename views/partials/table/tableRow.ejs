@@ -1,21 +1,4 @@
 <%
-// Helpers côté serveur (EJS) si besoin d'afficher "since" préformaté
-function formatUptime(ms) {
-    let totalSec = Math.floor(ms / 1000)
-    const months = Math.floor(totalSec / (30 * 24 * 3600)); totalSec %= (30 * 24 * 3600)
-    const days = Math.floor(totalSec / (24 * 3600)); totalSec %= (24 * 3600)
-    const hours = Math.floor(totalSec / 3600); totalSec %= 3600
-    const minutes = Math.floor(totalSec / 60)
-    const seconds = totalSec % 60
-    const parts = []
-    if (months > 0) parts.push(months + 'mo')
-    if (days > 0) parts.push(days + 'd')
-    if (hours > 0) parts.push(hours + 'h')
-    if (minutes > 0) parts.push(minutes + 'min')
-    parts.push(seconds + 's')
-    return parts.join(' ')
-}
-
 const isStarted = !!runningProjects[project]
 const startedPort = runningProjects[project]?.port
 const autostart = !!(autoStartProjects && autoStartProjects[project]?.auto)
@@ -46,17 +29,16 @@ const dataPort = startedPort || rememberedPort || 0
     <!-- Status -->
     <td>
         <% if (isStarted) { %>
-            <button type="button" class="btn btn-success btn-sm" onclick="window.open('http://localhost:<%= startedPort %>', '_blank')">
-                Started on port <%= startedPort %>
-            </button>
+            <a class="badge bg-success" href="http://<%= clientHost %>:<%= startedPort %>" target="_blank">
+                <i class="fas fa-up-right-from-square me-1"></i> Started on port <%= startedPort %>
+            </a>
             <br />
             <small class="text-muted">
-                Running since:
+                Running since: <span class="uptime-counter" data-starttime="<%= runningProjects[project].startTime %>">--calc--</span><br/>
                 <% if (runningProjects[project].startTime) { %>
                     <%= new Date(runningProjects[project].startTime).toLocaleString('fr-FR') %>
-                    (<span class="uptime-counter" data-starttime="<%= runningProjects[project].startTime %>">--calc--</span>)
                 <% } else { %>
-                    ?
+                    ? Start time unknown
                 <% } %>
             </small>
         <% } else { %>
@@ -86,12 +68,14 @@ const dataPort = startedPort || rememberedPort || 0
     <!-- Actions -->
     <td class="text-center">
         <% if (isStarted) { %>
-            <form action="/stop" method="POST" class="d-inline-block">
+            <form action="/stop" method="POST" class="d-inline-block me-1">
                 <input type="hidden" name="projectName" value="<%= project %>" />
-                <button type="submit" class="btn btn-warning btn-sm">Stop</button>
+                <button type="submit" class="btn btn-warning btn-sm">
+                    <i class="fas fa-stop me-1"></i> Stop
+                </button>
             </form>
         <% } else { %>
-            <form action="/start" method="POST" class="row gx-1 d-inline-flex align-items-center">
+            <form action="/start" method="POST" class="row gx-1 d-inline-flex align-items-center me-1">
                 <div class="col-auto">
                     <input type="hidden" name="projectName" value="<%= project %>" />
                     <input
@@ -100,16 +84,31 @@ const dataPort = startedPort || rememberedPort || 0
                             placeholder="Port"
                             required
                             value="<%= rememberedPort %>"
-                            class="form-control form-control-sm"
+                            class="form-control form-control-sm me-1"
                             style="width:80px"
                             <%= portRangeStart ? `min="${portRangeStart}"` : '' %>
                             <%= portRangeEnd ? `max="${portRangeEnd}"` : '' %>
                     />
                 </div>
                 <div class="col-auto">
-                    <button type="submit" class="btn btn-success btn-sm">Start</button>
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="fas fa-play me-1"></i> Start
+                    </button>
                 </div>
             </form>
         <% } %>
+
+        <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            onclick="openProjectEditor('<%= project %>', <%= isStarted ? 'true' : 'false' %>)"
+        >
+            <% if (isStarted) { %>
+                <i class="fas fa-eye me-1"></i> View
+            <% } else { %>
+                <i class="fas fa-pencil me-1"></i> Edit
+            <% } %>
+        </button>
     </td>
+
 </tr>

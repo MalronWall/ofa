@@ -1,0 +1,70 @@
+<div class="modal fade" id="fileEditorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-folder-open me-2"></i>
+                    <span id="fem-title">Project</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="femClose()"></button>
+            </div>
+
+            <div class="modal-body">
+                <!-- Browser view -->
+                <div id="fem-browser" class="d-none">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <nav aria-label="breadcrumb" class="me-3 mb-0">
+                            <ol id="fem-breadcrumb" class="breadcrumb mb-0"></ol>
+                        </nav>
+                        <div class="btn-group btn-group-sm">
+                            <button id="fem-btn-newfile"  type="button" class="btn btn-outline-primary" onclick="femNewFile()">
+                                <i class="fas fa-file-medical me-1"></i> New file
+                            </button>
+                            <button id="fem-btn-newfolder" type="button" class="btn btn-outline-primary" onclick="femNewFolder()">
+                                <i class="fas fa-folder-plus me-1"></i> New folder
+                            </button>
+                        </div>
+                    </div>
+                    <div id="fem-ro-banner" class="w-100 small text-warning mt-2 d-none">
+                        <i class="fas fa-triangle-exclamation me-1"></i>
+                        Read Only mode: editing is not possible when service is started...
+                    </div>
+                    <div id="fem-list" class="list-group"></div>
+                </div>
+
+                <!-- Editor view -->
+                <div id="fem-editor" class="d-none">
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text">Filename</span>
+                        <input id="fem-filename" type="text" class="form-control" />
+                    </div>
+
+                    <div class="mb-2"><code id="fem-filepath"></code></div>
+
+                    <!-- PREVIEW (images/pdf) -->
+                    <div id="fem-preview" class="d-none">
+                        <div class="mb-2">
+                            <a id="fem-preview-open" href="#" target="_blank" class="btn btn-sm btn-outline-secondary">
+                                <i class="fas fa-up-right-from-square me-1"></i> Open in new tab
+                            </a>
+                        </div>
+                        <div id="fem-preview-container" class="border rounded p-2" style="min-height:200px;"></div>
+                    </div>
+
+                    <!-- TEXTAREA (text files) -->
+                    <textarea id="fem-textarea" class="form-control" rows="20" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <div id="fem-editor-actions" class="d-none">
+                    <button type="button" id="fem-cancel-btn" class="btn btn-secondary" onclick="femBackToBrowser()">Cancel</button>
+                    <button type="button" id="fem-save-btn"   class="btn btn-success"  onclick="femSave()">Save</button>
+                </div>
+                <div id="fem-browser-actions" class="">
+                    <button type="button" class="btn btn-outline-dark" onclick="femClose()">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
